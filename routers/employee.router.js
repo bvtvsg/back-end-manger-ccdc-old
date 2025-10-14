@@ -12,4 +12,7 @@ router.put('/:id', authenticateToken, checkRole('admin', 'manager'), employeeCon
 router.delete('/:id', authenticateToken, checkRole('admin'), employeeController.deleteEmployee);
 router.delete('/:id/permanent', authenticateToken, checkRole('admin'), employeeController.permanentDeleteEmployee);
 
+router.get('/export/excel',authenticateToken, checkRole('admin','manager'), employeeController.exportToExcel);
+router.post('/import/excel',authenticateToken, checkRole('admin','manager'), employeeController.importFromExcel);
+
 module.exports = router;

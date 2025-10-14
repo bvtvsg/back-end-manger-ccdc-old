@@ -7,6 +7,10 @@ const userRouter = require('./routers/auth.router');
 const branchRouter =  require('./routers/branch.router');
 const employeeRouter = require('./routers/employee.router');
 const departmentRouter = require('./routers/department.router');
+const positionRouter = require('./routers/positionRouter');
+const toolRouter = require('./routers/tool.router');
+const categoryRouter = require('./routers/category.router');
+const toolHistoryRouter = require('./routers/toolHistory.router');
 
 const app = express();
 
@@ -20,7 +24,10 @@ app.use('/api/auth', userRouter);
 app.use('/api/branches', branchRouter);
 app.use('/api/employees', employeeRouter);
 app.use('/api/departments', departmentRouter);
-
+app.use('/api/position', positionRouter);
+app.use('/api/tools', toolRouter);
+app.use('/api/category', categoryRouter);
+app.use('/api/tool-history', toolHistoryRouter);
 
 mongoose.connect(MONGODB_URI)
     .then(() => {

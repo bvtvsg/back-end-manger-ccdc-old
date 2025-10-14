@@ -13,8 +13,8 @@ const departmentSchema = new mongoose.Schema({
         required : [true, 'Chi nhánh là bắt buộc']
     },
     manager : {
-        type : mongoose.Schema.Types.ObjectId,
-        ref : 'Employee'
+        type : String,
+        required : [true, 'Người quản lí là bắt buộc']
     },
     isActive: {
         type: Boolean,

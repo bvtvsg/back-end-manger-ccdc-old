@@ -36,7 +36,6 @@ exports.getAllDepartment = async (req, res) => {
 
         const departments = await Department.find(query)
             .populate('branch', 'name')
-            .populate('manager', 'name email');
         res.json({ success: true, data: departments });
     } catch (error) {
         console.error('GetAllDepartments error:', error);
@@ -48,7 +47,6 @@ exports.getDepartmentById = async (req, res) => {
     try {
         const department = await Department.findById(req.params.id)
             .populate('branch', 'name')
-            .populate('manager', 'name email');
         if (!department) {
             return res.status(404).json({ success: false, message: 'Phòng ban không tồn tại' });
         }

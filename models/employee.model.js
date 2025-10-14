@@ -1,20 +1,25 @@
 const { default: mongoose } = require("mongoose");
 
 const employeeSchema = new mongoose.Schema({
+    code : {
+        type : String,
+        required : [true, 'Mã nhân viên là bắt buộc'],
+        trim : true
+    },
     name: {
         type: String,
         required: [true, 'Họ tên là bắt buộc'],
         trim: true
     },
     position: {
-        type: String,
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Positon',
         required: [true, 'Chức vụ là bắt buộc'],
-        trim: true
     },
     department: {
-        type: String,
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Department',
         required: [true, 'Phòng ban là bắt buộc'],
-        trim: true
     },
     branch: {
         type: mongoose.Schema.Types.ObjectId,
@@ -53,14 +58,6 @@ const employeeSchema = new mongoose.Schema({
     notes: {
         type: String
     },
-    createdAt: {
-        type: Date,
-        default: Date.now
-    },
-    updatedAt: {
-        type: Date,
-        default: Date.now
-    }
 }, {
     timestamps: true
 });
