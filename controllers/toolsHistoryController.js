@@ -71,7 +71,6 @@ exports.getHistoryById = async (req, res) => {
                     { path: 'branch', select: 'name code' }
                 ]
             })
-            // .populate('employee', 'name position email department')
             .populate({
                 path: 'employee',
                 select: 'name email department position',
@@ -81,6 +80,9 @@ exports.getHistoryById = async (req, res) => {
                 }
             })
             .populate('performedBy', 'name email role')
+            // 🔧 FIX: Populate upgradeInfo nếu có
+            .populate('upgradeInfo.oldComponent', 'code name componentType')
+            .populate('upgradeInfo.newComponent', 'code name componentType')
             .lean();
 
         if (!history) {
@@ -117,7 +119,6 @@ exports.getHistoryByTool = async (req, res) => {
         }
 
         const histories = await ToolHistory.find({ tool: toolId })
-            // .populate('employee', 'name position email')
             .populate({
                 path: 'employee',
                 select: 'name email position',
@@ -127,6 +128,9 @@ exports.getHistoryByTool = async (req, res) => {
                 }
             })
             .populate('performedBy', 'email name')
+            // 🔧 FIX: Thêm populate upgradeInfo
+            .populate('upgradeInfo.oldComponent', 'code name componentType')
+            .populate('upgradeInfo.newComponent', 'code name componentType')
             .sort({ createdAt: -1 })
             .lean()
 
@@ -189,10 +193,10 @@ exports.getHistoryByEmployee = async (req, res) => {
 
 exports.createHistory = async (req, res) => {
     try {
-        const { toolId, employeeId, action, condition, notes } = req.body;
+        const { toolId, employeeId, action, condition, notes, upgradeInfo } = req.body;
 
         if (!toolId || !employeeId || !action) {
-            return res.status(404).json({
+            return res.status(400).json({ // 🔧 FIX: 400 thay vì 404
                 success: false,
                 message: 'toolId, employeeId, action là bắt buộc'
             });
@@ -221,6 +225,7 @@ exports.createHistory = async (req, res) => {
             action,
             condition: condition || 'Tốt',
             notes,
+            upgradeInfo, // 🔧 FIX: Thêm upgradeInfo
             performedBy: req.user.id
         });
 
@@ -228,7 +233,6 @@ exports.createHistory = async (req, res) => {
 
         const populateHistory = await ToolHistory.findById(history._id)
             .populate('tool', 'code name brand model')
-            // .populate('employee', 'name position')
             .populate({
                 path: 'employee',
                 select: 'name position',
@@ -238,6 +242,9 @@ exports.createHistory = async (req, res) => {
                 }
             })
             .populate('performedBy', 'name email')
+            // 🔧 FIX: Populate upgradeInfo
+            .populate('upgradeInfo.oldComponent', 'code name componentType')
+            .populate('upgradeInfo.newComponent', 'code name componentType')
             .lean();
 
         res.status(201).json({
@@ -262,7 +269,8 @@ exports.updateHistory = async (req, res) => {
 
         const history = await ToolHistory.findById(id);
 
-        if (history) {
+        // 🔴 FIX: Sửa logic ngược
+        if (!history) {
             return res.status(404).json({
                 success: false,
                 message: 'Không tìm thấy lịch sử'
@@ -272,13 +280,12 @@ exports.updateHistory = async (req, res) => {
         const updateData = {};
 
         if (condition) updateData.condition = condition;
-        if (notes) updateData.notes = notes;
+        if (notes !== undefined) updateData.notes = notes; // 🔧 FIX: Cho phép notes = ""
 
         await ToolHistory.findByIdAndUpdate(id, updateData, { new: true });
 
         const updatedHistory = await ToolHistory.findById(id)
             .populate('tool', 'code name brand model')
-            // .populate('employee', 'name position')
             .populate({
                 path: 'employee',
                 select: 'name position',
@@ -288,6 +295,9 @@ exports.updateHistory = async (req, res) => {
                 }
             })
             .populate('performedBy', 'name email')
+            // 🔧 FIX: Populate upgradeInfo
+            .populate('upgradeInfo.oldComponent', 'code name componentType')
+            .populate('upgradeInfo.newComponent', 'code name componentType')
             .lean();
 
         res.json({
@@ -385,6 +395,116 @@ exports.getHistoryStats = async (req, res) => {
         });
     } catch (error) {
         console.error('Get history stats error:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Lỗi server',
+            error: error.message
+        });
+    }
+};
+
+// 🔧 FIX: Sửa lại hoàn toàn function này
+exports.getUpgradeHistory = async (req, res) => {
+    try {
+        const { toolId, componentType } = req.query;
+
+        const filter = {
+            action: { $in: ['Nâng cấp linh kiện', 'Thêm linh kiện', 'Gỡ linh kiện'] }
+        };
+
+        if (toolId) filter.tool = toolId;
+        // 🔧 FIX: Filter theo componentType trong upgradeInfo
+        if (componentType) filter['upgradeInfo.componentType'] = componentType;
+
+        const histories = await ToolHistory.find(filter)
+            .populate('tool', 'code name')
+            .populate({
+                path: 'upgradeInfo.oldComponent',
+                select: 'code name componentType' // 🔧 SubTool fields
+            })
+            .populate({
+                path: 'upgradeInfo.newComponent',
+                select: 'code name componentType' // 🔧 SubTool fields
+            })
+            .populate({
+                path: 'employee',
+                select: 'name position',
+                populate: {
+                    path: 'position',
+                    select: 'name'
+                }
+            })
+            .populate('performedBy', 'name email')
+            .sort({ createdAt: -1 })
+            .lean();
+
+        res.json({
+            success: true,
+            data: histories,
+            count: histories.length
+        });
+    } catch (error) {
+        console.error('Get upgrade history error:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Lỗi server',
+            error: error.message
+        });
+    }
+};
+
+// 🔧 FIX: Sửa lại timeline
+exports.getToolTimeline = async (req, res) => {
+    try {
+        const { toolId } = req.params;
+
+        const timeline = await ToolHistory.find({ tool: toolId })
+            .populate({
+                path: 'upgradeInfo.oldComponent',
+                select: 'code name componentType'
+            })
+            .populate({
+                path: 'upgradeInfo.newComponent',
+                select: 'code name componentType'
+            })
+            .populate({
+                path: 'employee',
+                select: 'name position',
+                populate: {
+                    path: 'position',
+                    select: 'name'
+                }
+            })
+            .populate('performedBy', 'name')
+            .sort({ createdAt: 1 }) // Sắp xếp từ cũ đến mới
+            .lean();
+
+        // Nhóm theo năm
+        const groupedByYear = {};
+        timeline.forEach(item => {
+            const year = new Date(item.createdAt).getFullYear();
+            if (!groupedByYear[year]) {
+                groupedByYear[year] = [];
+            }
+            groupedByYear[year].push(item);
+        });
+
+        res.json({
+            success: true,
+            data: {
+                timeline,
+                groupedByYear
+            },
+            summary: {
+                totalEvents: timeline.length,
+                upgrades: timeline.filter(t => t.action === 'Nâng cấp linh kiện').length,
+                additions: timeline.filter(t => t.action === 'Thêm linh kiện').length,
+                removals: timeline.filter(t => t.action === 'Gỡ linh kiện').length,
+                maintenance: timeline.filter(t => t.action === 'Bảo dưỡng').length
+            }
+        });
+    } catch (error) {
+        console.error('Get tool timeline error:', error);
         res.status(500).json({
             success: false,
             message: 'Lỗi server',

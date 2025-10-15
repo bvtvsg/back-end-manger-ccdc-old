@@ -10,6 +10,9 @@ router.get('/:id', toolHistoryController.getHistoryById);
 router.get('/tool/:toolId', toolHistoryController.getHistoryByTool);
 router.get('/employee/:employeeId', toolHistoryController.getHistoryByEmployee);
 
+router.get('/upgrade-history', toolHistoryController.getUpgradeHistory);
+router.get('/timeline/:toolId', toolHistoryController.getToolTimeline);
+
 router.post('/', authenticateToken, checkRole('admin', 'manager'), toolHistoryController.createHistory);
 router.put('/:id', authenticateToken, checkRole('admin','manager'), toolHistoryController.updateHistory);
 router.delete('/:id', authenticateToken, checkRole('admin'), toolHistoryController.deleteHistory);

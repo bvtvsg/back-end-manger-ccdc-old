@@ -11,6 +11,8 @@ const positionRouter = require('./routers/positionRouter');
 const toolRouter = require('./routers/tool.router');
 const categoryRouter = require('./routers/category.router');
 const toolHistoryRouter = require('./routers/toolHistory.router');
+const subToolRouter = require('./routers/subTool.router');
+const componentRouter = require('./routers/conponent.router');
 
 const app = express();
 
@@ -28,6 +30,8 @@ app.use('/api/position', positionRouter);
 app.use('/api/tools', toolRouter);
 app.use('/api/category', categoryRouter);
 app.use('/api/tool-history', toolHistoryRouter);
+app.use('/api/sub-tool', subToolRouter);
+app.use('/api/component', componentRouter);
 
 mongoose.connect(MONGODB_URI)
     .then(() => {
