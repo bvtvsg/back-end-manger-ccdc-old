@@ -3,11 +3,11 @@ const SubTool = require('../models/subTool.model');
 const Tool = require('../models/tool.model');
 const ToolHistory = require('../models/toolhistory.model');
 
-// Lấy tất cả components
+// Lấy tất cả Components
 exports.getAll = async (req, res) => {
     try {
         const { subTool, parentTool, componentType, status } = req.query;
-        
+
         const filter = {};
         if (subTool) filter.subTool = subTool;
         if (parentTool) filter.parentTool = parentTool;
@@ -36,7 +36,7 @@ exports.getAll = async (req, res) => {
     }
 };
 
-// Lấy component theo ID
+// Lấy Component theo ID
 exports.getById = async (req, res) => {
     try {
         const { id } = req.params;
@@ -46,8 +46,8 @@ exports.getById = async (req, res) => {
             .populate('parentTool', 'code name')
             .populate('category', 'name')
             .populate('branch', 'name code')
-            .populate('upgradedFrom', 'code name brand model')
-            .populate('upgradedTo', 'code name brand model');
+            .populate('upgradedFrom', 'code name brand model specifications')
+            .populate('upgradedTo', 'code name brand model specifications');
 
         if (!component) {
             return res.status(404).json({
@@ -70,7 +70,7 @@ exports.getById = async (req, res) => {
     }
 };
 
-// Lấy components theo SubTool (Thùng CPU)
+// Lấy Components theo SubTool
 exports.getBySubTool = async (req, res) => {
     try {
         const { subToolId } = req.params;
@@ -85,6 +85,7 @@ exports.getBySubTool = async (req, res) => {
 
         const components = await Component.find({ subTool: subToolId })
             .populate('category', 'name')
+            .populate('parentTool', 'code name')
             .sort({ componentType: 1 });
 
         // Nhóm theo loại
@@ -104,7 +105,8 @@ exports.getBySubTool = async (req, res) => {
             subTool: {
                 _id: subTool._id,
                 code: subTool.code,
-                name: subTool.name
+                name: subTool.name,
+                subToolType: subTool.subToolType
             }
         });
     } catch (error) {
@@ -117,25 +119,37 @@ exports.getBySubTool = async (req, res) => {
     }
 };
 
-// Tạo component mới
 exports.create = async (req, res) => {
     try {
-        const { subTool, parentTool, componentType, name, ...otherData } = req.body;
+        const { subTool, parentTool, componentType, name, condition, notes, code } = req.body;
+
+        if (!subTool) {
+            return res.status(400).json({ success: false, message: "subTool là bắt buộc" });
+        }
 
         const subToolDoc = await SubTool.findById(subTool);
         if (!subToolDoc) {
-            return res.status(404).json({
+            return res.status(404).json({ success: false, message: "Không tìm thấy SubTool" });
+        }
+
+        const missingFields = [];
+        if (!subToolDoc.branch) missingFields.push("branch");
+        if (!subToolDoc.subToolType) missingFields.push("subToolType");
+        if (!subToolDoc.code) missingFields.push("code");
+
+        if (missingFields.length > 0) {
+            return res.status(400).json({
                 success: false,
-                message: 'Không tìm thấy SubTool'
+                message: `SubTool thiếu dữ liệu required: ${missingFields.join(", ")}`
             });
         }
 
+        if (!parentTool) {
+            return res.status(400).json({ success: false, message: "parentTool là bắt buộc" });
+        }
         const parentToolDoc = await Tool.findById(parentTool);
         if (!parentToolDoc) {
-            return res.status(404).json({
-                success: false,
-                message: 'Không tìm thấy Tool cha'
-            });
+            return res.status(404).json({ success: false, message: "Không tìm thấy Tool cha" });
         }
 
         const component = new Component({
@@ -143,23 +157,23 @@ exports.create = async (req, res) => {
             componentType,
             subTool,
             parentTool,
-            category: subToolDoc.category,
             branch: subToolDoc.branch,
+            category: subToolDoc.category,
+            code,
             status: 'Đang sử dụng',
-            ...otherData
+            condition: condition || 'Mới',
+            notes: notes || ''
         });
-
         await component.save();
 
-        // Cập nhật SubTool
         subToolDoc.hasComponents = true;
         await subToolDoc.save();
 
-        // Tạo lịch sử
         const history = new ToolHistory({
             tool: parentTool,
-            subTool: subTool,
-            employee: parentToolDoc.assignedTo || req.body.employeeId,
+            subTool,
+            component: component._id,
+            employee: parentToolDoc.assignedTo || req.body.employeeId || req.user.id,
             action: 'Thêm linh kiện',
             condition: component.condition,
             notes: `Thêm linh kiện ${componentType}: ${name} vào ${subToolDoc.name}`,
@@ -168,8 +182,10 @@ exports.create = async (req, res) => {
         await history.save();
 
         const populatedComponent = await Component.findById(component._id)
-            .populate('subTool', 'code name')
-            .populate('parentTool', 'code name');
+            .populate('subTool', 'code name subToolType')
+            .populate('parentTool', 'code name')
+            .populate('branch', 'name code')
+            .populate('category', 'name');
 
         res.status(201).json({
             success: true,
@@ -178,21 +194,15 @@ exports.create = async (req, res) => {
         });
     } catch (error) {
         console.error('Create component error:', error);
-        res.status(500).json({
-            success: false,
-            message: 'Lỗi server',
-            error: error.message
-        });
+        res.status(500).json({ success: false, message: 'Lỗi server', error: error.message });
     }
 };
 
-// Cập nhật component
 exports.update = async (req, res) => {
     try {
         const { id } = req.params;
         const updateData = req.body;
 
-        // Không cho phép thay đổi subTool và parentTool
         delete updateData.subTool;
         delete updateData.parentTool;
 
@@ -201,8 +211,10 @@ exports.update = async (req, res) => {
             updateData,
             { new: true, runValidators: true }
         )
-            .populate('subTool', 'code name')
-            .populate('parentTool', 'code name');
+            .populate('subTool', 'code name subToolType')
+            .populate('parentTool', 'code name')
+            .populate('category', 'name')
+            .populate('branch', 'name code');
 
         if (!component) {
             return res.status(404).json({
@@ -226,7 +238,7 @@ exports.update = async (req, res) => {
     }
 };
 
-// Xóa component
+// Xóa Component
 exports.delete = async (req, res) => {
     try {
         const { id } = req.params;
@@ -262,14 +274,21 @@ exports.delete = async (req, res) => {
     }
 };
 
-// Nâng cấp component
 exports.upgradeComponent = async (req, res) => {
     try {
         const { oldComponentId, newComponentData, upgradeReason } = req.body;
 
         const oldComponent = await Component.findById(oldComponentId)
             .populate('subTool', 'code name')
-            .populate('parentTool', 'code name assignedTo');
+            // .populate('parentTool', 'code name assignedTo')
+            .populate({
+                path: 'parentTool',
+                select: 'name code assignedTo',
+                populate: {
+                    path: 'assignedTo',
+                    select: 'name',
+                }
+            });
 
         if (!oldComponent) {
             return res.status(404).json({
@@ -278,14 +297,12 @@ exports.upgradeComponent = async (req, res) => {
             });
         }
 
-        // Lưu specs cũ
         const oldSpecs = {
             brand: oldComponent.brand,
             model: oldComponent.model,
             ...oldComponent.specifications?.toObject()
         };
 
-        // Tạo component mới
         const newComponent = new Component({
             ...newComponentData,
             subTool: oldComponent.subTool._id,
@@ -302,31 +319,28 @@ exports.upgradeComponent = async (req, res) => {
 
         await newComponent.save();
 
-        // Lưu specs mới
         const newSpecs = {
             brand: newComponent.brand,
             model: newComponent.model,
             ...newComponent.specifications?.toObject()
         };
 
-        // Cập nhật component cũ
         const oldCondition = oldComponent.condition;
         oldComponent.status = 'Đã nâng cấp';
         oldComponent.upgradedTo = newComponent._id;
         oldComponent.upgradeDate = new Date();
         await oldComponent.save();
 
-        // Tính toán chênh lệch
         const costDiff = (newComponent.purchasePrice || 0) - (oldComponent.purchasePrice || 0);
         const oldPerf = oldComponent.performance?.benchmarkScore || 0;
         const newPerf = newComponent.performance?.benchmarkScore || 0;
         const perfGain = oldPerf > 0 ? Math.round(((newPerf - oldPerf) / oldPerf) * 100) : 0;
 
-        // Tạo lịch sử
         const history = new ToolHistory({
             tool: oldComponent.parentTool._id,
             subTool: oldComponent.subTool._id,
-            employee: oldComponent.parentTool.assignedTo || req.body.employeeId,
+            component: newComponent._id,
+            employee: oldComponent.parentTool.assignedTo || req.body.employeeId || req.user.id,
             action: 'Nâng cấp linh kiện',
             upgradeInfo: {
                 oldComponent: oldComponentId,
@@ -372,7 +386,6 @@ exports.upgradeComponent = async (req, res) => {
     }
 };
 
-// Lấy cấu hình đầy đủ của máy tính (3 cấp)
 exports.getFullConfiguration = async (req, res) => {
     try {
         const { toolId } = req.params;
@@ -385,13 +398,11 @@ exports.getFullConfiguration = async (req, res) => {
             });
         }
 
-        // Lấy tất cả SubTools
         const subTools = await SubTool.find({ parentTool: toolId })
             .sort({ subToolType: 1 });
 
-        // Lấy tất cả Components cho từng SubTool
         const fullConfig = await Promise.all(subTools.map(async (subTool) => {
-            const components = await Component.find({ 
+            const components = await Component.find({
                 subTool: subTool._id,
                 status: 'Đang sử dụng'
             }).sort({ componentType: 1 });
@@ -403,17 +414,21 @@ exports.getFullConfiguration = async (req, res) => {
                     name: subTool.name,
                     subToolType: subTool.subToolType,
                     brand: subTool.brand,
-                    model: subTool.model
+                    model: subTool.model,
+                    purchasePrice: subTool.purchasePrice
                 },
                 components: components
             };
         }));
 
-        // Tính tổng giá trị
         const allComponents = await Component.find({ parentTool: toolId });
         const totalComponentValue = allComponents.reduce((sum, c) => sum + (c.purchasePrice || 0), 0);
         const totalSubToolValue = subTools.reduce((sum, s) => sum + (s.purchasePrice || 0), 0);
         const totalValue = totalComponentValue + totalSubToolValue + (tool.purchasePrice || 0);
+
+        const totalPower = allComponents.reduce((sum, c) =>
+            sum + (c.performance?.powerConsumption || 0), 0
+        );
 
         res.json({
             success: true,
@@ -422,16 +437,17 @@ exports.getFullConfiguration = async (req, res) => {
                     _id: tool._id,
                     code: tool.code,
                     name: tool.name,
-                    assignedTo: tool.assignedTo
+                    assignedTo: tool.assignedTo,
+                    purchasePrice: tool.purchasePrice
                 },
                 configuration: fullConfig,
                 summary: {
                     totalSubTools: subTools.length,
                     totalComponents: allComponents.length,
                     totalValue: totalValue,
+                    totalPower: `${totalPower}W`,
                     breakdown: {
                         tool: tool.purchasePrice || 0,
-                        subTools: totalSub,
                         subTools: totalSubToolValue,
                         components: totalComponentValue
                     }
@@ -447,3 +463,112 @@ exports.getFullConfiguration = async (req, res) => {
         });
     }
 };
+
+exports.compareComponents = async (req, res) => {
+    try {
+        const { componentId1, componentId2 } = req.query;
+
+        const comp1 = await Component.findById(componentId1);
+        const comp2 = await Component.findById(componentId2);
+
+        if (!comp1 || !comp2) {
+            return res.status(404).json({
+                success: false,
+                message: 'Không tìm thấy linh kiện để so sánh'
+            });
+        }
+
+        if (comp1.componentType !== comp2.componentType) {
+            return res.status(400).json({
+                success: false,
+                message: 'Không thể so sánh 2 loại linh kiện khác nhau'
+            });
+        }
+
+        const comparison = {
+            componentType: comp1.componentType,
+            component1: {
+                code: comp1.code,
+                name: comp1.name,
+                brand: comp1.brand,
+                model: comp1.model,
+                specifications: comp1.specifications,
+                performance: comp1.performance,
+                purchasePrice: comp1.purchasePrice,
+                condition: comp1.condition,
+                usageMonths: comp1.usageMonths
+            },
+            component2: {
+                code: comp2.code,
+                name: comp2.name,
+                brand: comp2.brand,
+                model: comp2.model,
+                specifications: comp2.specifications,
+                performance: comp2.performance,
+                purchasePrice: comp2.purchasePrice,
+                condition: comp2.condition,
+                usageMonths: comp2.usageMonths
+            },
+            differences: {
+                priceDiff: (comp2.purchasePrice || 0) - (comp1.purchasePrice || 0),
+                performanceDiff: (comp2.performance?.benchmarkScore || 0) - (comp1.performance?.benchmarkScore || 0),
+                powerDiff: (comp2.performance?.powerConsumption || 0) - (comp1.performance?.powerConsumption || 0)
+            },
+            recommendation: null
+        };
+
+        if (comparison.differences.performanceDiff > 20) {
+            comparison.recommendation = 'Nên nâng cấp - Hiệu năng tăng đáng kể';
+        } else if (comp1.condition === 'Cũ' || comp1.condition === 'Hỏng') {
+            comparison.recommendation = 'Nên nâng cấp - Linh kiện cũ đã xuống cấp';
+        } else if (comp1.usageMonths > 36) {
+            comparison.recommendation = 'Cân nhắc nâng cấp - Đã sử dụng quá 3 năm';
+        } else {
+            comparison.recommendation = 'Chưa cần nâng cấp - Linh kiện hiện tại vẫn tốt';
+        }
+
+        res.json({
+            success: true,
+            data: comparison
+        });
+    } catch (error) {
+        console.error('Compare components error:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Lỗi server',
+            error: error.message
+        });
+    }
+};
+
+exports.getUpgradeRecommendations = async (req, res) => {
+    try {
+        const recommendations = await Component.find({
+            status: 'Đang sử dụng',
+            $or: [
+                { upgradePriority: 'Cao' },
+                { upgradePriority: 'Khẩn cấp' },
+                { condition: 'Hỏng' },
+                { condition: 'Cũ' }
+            ]
+        })
+            .populate('parentTool', 'code name')
+            .populate('subTool', 'code name')
+            .sort({ upgradePriority: -1, condition: 1 });
+
+        res.json({
+            success: true,
+            data: recommendations,
+            count: recommendations.length
+        });
+    } catch (error) {
+        console.error('Get recommendations error:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Lỗi server',
+            error: error.message
+        });
+    }
+};
+
+module.exports = exports;

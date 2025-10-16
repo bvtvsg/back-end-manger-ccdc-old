@@ -13,6 +13,7 @@ const categoryRouter = require('./routers/category.router');
 const toolHistoryRouter = require('./routers/toolHistory.router');
 const subToolRouter = require('./routers/subTool.router');
 const componentRouter = require('./routers/conponent.router');
+const componentHistoryRouter = require('./routers/componentHistory.router');
 
 const app = express();
 
@@ -31,8 +32,8 @@ app.use('/api/tools', toolRouter);
 app.use('/api/category', categoryRouter);
 app.use('/api/tool-history', toolHistoryRouter);
 app.use('/api/sub-tool', subToolRouter);
-app.use('/api/component', componentRouter);
-
+app.use('/api/components', componentRouter);
+app.use('/api/component-history', componentHistoryRouter);
 mongoose.connect(MONGODB_URI)
     .then(() => {
         console.log('✅ Đã kết nối MongoDB thành công')

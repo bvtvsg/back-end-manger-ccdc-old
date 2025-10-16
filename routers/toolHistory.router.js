@@ -12,6 +12,9 @@ router.get('/employee/:employeeId', toolHistoryController.getHistoryByEmployee);
 
 router.get('/upgrade-history', toolHistoryController.getUpgradeHistory);
 router.get('/timeline/:toolId', toolHistoryController.getToolTimeline);
+router.get('/subtool/:subToolId/history', toolHistoryController.getSubToolHistory);
+router.get('/component/:componentId/history', toolHistoryController.getComponentHistory)
+
 
 router.post('/', authenticateToken, checkRole('admin', 'manager'), toolHistoryController.createHistory);
 router.put('/:id', authenticateToken, checkRole('admin','manager'), toolHistoryController.updateHistory);

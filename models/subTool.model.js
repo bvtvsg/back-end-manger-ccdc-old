@@ -3,7 +3,6 @@ const mongoose = require('mongoose');
 const subToolSchema = new mongoose.Schema({
     code: {
         type: String,
-        required: [true, 'Mã là bắt buộc'],
         unique: true,
         uppercase: true,
         trim: true,
@@ -18,20 +17,19 @@ const subToolSchema = new mongoose.Schema({
         ref: 'Tool',
         required: [true, 'Tool cha là bắt buộc']
     },
-    // Loại thiết bị phụ
     subToolType: {
         type: String,
         enum: [
-            'Thùng CPU',      // Case chứa linh kiện
-            'Màn hình',       // Monitor
-            'Bàn phím',       // Keyboard
-            'Chuột',          // Mouse
-            'Loa',            // Speaker
-            'Webcam',         // Webcam
-            'Tai nghe',       // Headset
-            'Máy in',         // Printer
-            'Scanner',        // Scanner
-            'UPS',            // Bộ lưu điện
+            'Thùng CPU',
+            'Màn hình',
+            'Bàn phím',
+            'Chuột',
+            'Loa',
+            'Webcam',
+            'Tai nghe',
+            'Máy in',
+            'Scanner',
+            'UPS',
             'Khác'
         ],
         required: [true, 'Loại SubTool là bắt buộc']
@@ -60,19 +58,14 @@ const subToolSchema = new mongoose.Schema({
         unique: true,
         sparse: true
     },
-    // Thông số kỹ thuật (cho màn hình, bàn phím...)
     specifications: {
-        // Màn hình
-        screenSize: String,         // 24", 27"
-        resolution: String,         // 1920x1080, 2560x1440
-        refreshRate: String,        // 60Hz, 144Hz
-        panelType: String,          // IPS, VA, TN
-        
-        // Bàn phím/Chuột
-        connectionType: String,     // USB, Wireless, Bluetooth
-        dpi: String,                // DPI chuột
-        switchType: String,         // Red, Blue, Brown switch
-        
+        screenSize: String,
+        resolution: String,
+        refreshRate: String,
+        panelType: String,
+        connectionType: String,
+        dpi: String,
+        switchType: String,
         other: {
             type: Map,
             of: String
@@ -109,7 +102,6 @@ const subToolSchema = new mongoose.Schema({
         type: String,
         trim: true
     },
-    // Có chứa linh kiện bên trong không (cho Thùng CPU)
     hasComponents: {
         type: Boolean,
         default: false
@@ -118,14 +110,16 @@ const subToolSchema = new mongoose.Schema({
     timestamps: true
 });
 
-// Virtual: Lấy danh sách components bên trong
+subToolSchema.index({ parentTool: 1, subToolType: 1 });
+subToolSchema.index({ code: 1, serialNumber: 1 });
+subToolSchema.index({ status: 1 });
+
 subToolSchema.virtual('components', {
     ref: 'Component',
     localField: '_id',
     foreignField: 'subTool'
 });
 
-// Virtual: Đếm số components
 subToolSchema.virtual('componentsCount', {
     ref: 'Component',
     localField: '_id',
@@ -141,7 +135,6 @@ subToolSchema.virtual('isUnderWarranty').get(function() {
 subToolSchema.set('toJSON', { virtuals: true });
 subToolSchema.set('toObject', { virtuals: true });
 
-// Auto generate code
 subToolSchema.pre('save', async function(next) {
     if (!this.code && this.parentTool) {
         try {
@@ -155,8 +148,6 @@ subToolSchema.pre('save', async function(next) {
                     subToolType: this.subToolType 
                 });
                 
-                // Format: PARENT-TYPE-NUMBER
-                // VD: PC001-CPU-001, PC001-MON-001
                 const typeCode = this.subToolType.replace(/\s+/g, '').substring(0, 3).toUpperCase();
                 this.code = `${parentTool.code}-${typeCode}${String(count + 1).padStart(3, '0')}`;
             }

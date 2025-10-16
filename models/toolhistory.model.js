@@ -6,6 +6,14 @@ const toolHistorySchema = new mongoose.Schema({
         ref: 'Tool',
         required: true
     },
+    subTool: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'SubTool'
+    },
+    component: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Component'
+    },
     employee: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Employee',
@@ -19,40 +27,50 @@ const toolHistorySchema = new mongoose.Schema({
             'Chuyển giao',
             'Cập nhật',
             'Xóa',
-            'Thêm linh kiện',      // Thêm linh kiện mới
-            'Nâng cấp linh kiện',  // Nâng cấp/thay thế linh kiện
-            'Gỡ linh kiện',        // Tháo linh kiện ra
-            'Sửa chữa linh kiện',  // Sửa chữa linh kiện
-            'Bảo dưỡng'            // Bảo dưỡng
+            'Thêm SubTool',
+            'Gỡ SubTool',
+            'Thêm linh kiện',
+            'Gỡ linh kiện',
+            'Nâng cấp linh kiện',
+            'Sửa chữa linh kiện',
+            'Bảo dưỡng'
         ],
         required: true
     },
     upgradeInfo: {
         oldComponent: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: 'SubTool'
+            ref: 'Component'
         },
         newComponent: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: 'SubTool'
+            ref: 'Component'
         },
-        componentType: String,  // RAM, CPU, SSD...
-        reason: String,         // Lý do nâng cấp
-        oldSpecs: {            // Thông số cũ
+        componentType: String,
+        reason: String,
+        oldSpecs: {
             type: Map,
             of: String
         },
-        newSpecs: {            // Thông số mới
+        newSpecs: {
             type: Map,
             of: String
         },
-        costDifference: Number, // Chênh lệch giá
-        performanceGain: Number // Tăng hiệu năng (%)
+        costDifference: Number,
+        performanceGain: Number
     },
     condition: {
         type: String,
         enum: ['Mới', 'Tốt', 'Khá', 'Cũ', 'Hỏng'],
         default: 'Tốt'
+    },
+    conditionBefore: {
+        type: String,
+        enum: ['Mới', 'Tốt', 'Khá', 'Cũ', 'Hỏng']
+    },
+    conditionAfter: {
+        type: String,
+        enum: ['Mới', 'Tốt', 'Khá', 'Cũ', 'Hỏng']
     },
     notes: {
         type: String,
@@ -63,12 +81,18 @@ const toolHistorySchema = new mongoose.Schema({
         ref: 'User',
         required: true
     },
+    attachments: [{
+        url: String,
+        description: String,
+        uploadedAt: Date
+    }]
 }, {
     timestamps: true
 });
 
 toolHistorySchema.index({ tool: 1, action: 1 });
 toolHistorySchema.index({ subTool: 1 });
+toolHistorySchema.index({ component: 1 });
 toolHistorySchema.index({ 'upgradeInfo.oldComponent': 1 });
 toolHistorySchema.index({ 'upgradeInfo.newComponent': 1 });
 toolHistorySchema.index({ createdAt: -1 });
