@@ -1,6 +1,7 @@
 const Employee = require('../models/employee.model');
 const XLSX = require('xlsx');
 const multer = require('multer');
+const Position = require('../models/position.model');
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -183,12 +184,18 @@ exports.searchEmployees = async (req, res) => {
     const { keyword } = req.params;
     const { branchId } = req.query;
 
+    const matchingPostions = await Position.find({
+      name : {$regex : keyword, $options : 'i'}
+    }).select('_id');
+
+    const positionIds = matchingPostions.map(p=>p._id);
+
     let query = {
       $or: [
         { code: { $regex: keyword, $options: 'i' } },
         { name: { $regex: keyword, $options: 'i' } },
         { email: { $regex: keyword, $options: 'i' } },
-        { position: { $regex: keyword, $options: 'i' } }
+        { position: { $in: positionIds } }
       ]
     };
 
@@ -201,9 +208,23 @@ exports.searchEmployees = async (req, res) => {
 
     let employees = await Employee.find(query)
       .populate('branch')
+      .populate('position')
       .limit(50);
 
-    // User không xem được lương
+
+    // if (keyword) {
+    //   employees = employees.filter(emp => {
+    //     const mathchesBasic = 
+    //       emp.code?.toLowerCase().includes(keyword.toLowerCase()) ||
+    //       emp.name?.toLowerCase().includes(keyword.toLowerCase()) ||
+    //       emp.email?.toLowerCase().includes(keyword.toLowerCase());
+
+    //       const mathchesPosition = emp.position?.name?.toLowerCase().includes(keyword.toLowerCase());
+
+    //       return mathchesBasic || mathchesPosition;
+    //   })
+    // }
+
     if (req.user.role === 'user') {
       employees = employees.map(emp => {
         const empObj = emp.toObject();

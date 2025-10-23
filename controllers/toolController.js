@@ -2,6 +2,8 @@ const Tool = require('../models/tool.model');
 const Employee = require('../models/employee.model');
 const ToolHistory = require('../models/toolhistory.model')
 const Category = require('../models/category.model');
+const SubTool = require('../models/subTool.model')
+const Component = require('../models/component.model');
 
 function removeVietnameseTones(str) {
     str = str.replace(/à|á|ạ|ả|ã|â|ầ|ấ|ậ|ẩ|ẫ|ă|ằ|ắ|ặ|ẳ|ẵ/g, "a");
@@ -48,7 +50,7 @@ exports.getAllTools = async (req, res) => {
     try {
         const { branchId, status, category, assignedTo } = req.query;
 
-        let query = {};
+        let query = { isDelete: false };
 
         if (req.user.role === 'manager' && req.user.branchId) {
             query.branch = req.user.branchId;
@@ -140,7 +142,8 @@ exports.getToolsByEmployee = async (req, res) => {
 
         const tools = await Tool.find({
             assignedTo: employeeId,
-            status: 'Đang sử dụng'
+            status: 'Đang sử dụng',
+            isDelete : false
         })
             .populate('branch', 'name code')
             .populate('category', 'name')
@@ -292,94 +295,241 @@ exports.deleteTool = async (req, res) => {
     }
 };
 
-// exports.assignTool = async (req, res) => {
-//     try {
-//         const { toolId, employeeId, condition, notes } = req.body;
+exports.softDelete = async (req, res) => {
+    try {
+        const { id } = req.params;
 
-//         const tool = await Tool.findById(toolId)
-//             .populate('assignedTo', 'name position');
-//         const employee = await Employee.findById(employeeId)
-//             .populate('department', 'name')
-//             .populate('position', 'name');
+        const tool = await Tool.findById(id);
 
-//         if (!tool) {
-//             return res.status(404).json({
-//                 success: false,
-//                 message: 'Không tìm thấy công cụ'
-//             });
-//         }
+        if (!tool) {
+            return res.status(404).json({
+                success: false,
+                message: 'Không tìm thấy công cụ dụng cụ'
+            });
+        }
 
-//         if (!employee) {
-//             return res.status(404).json({
-//                 success: false,
-//                 message: 'Không tìm thấy nhân viên'
-//             });
-//         }
+        if (req.user.role === 'manager' && tool.branch.toString() !== req.user.branchId.toString()) {
+            return res.status(403).json({
+                success: false,
+                message: 'Bạn không có quyền xoá công cụ này'
+            });
+        }
+        tool.isDelete = true,
+        tool.deletedAt = new Date();
+        tool.deletedBy = req.user.id;
 
-//         // Kiểm tra nếu đang giao cho chính nhân viên đó
-//         if (tool.assignedTo && tool.assignedTo._id.toString() === employeeId) {
-//             return res.status(400).json({
-//                 success: false,
-//                 message: 'Công cụ đã được giao cho nhân viên này rồi'
-//             });
-//         }
+        await tool.save();
 
-//         // Nếu công cụ đang được giao cho người khác, tạo lịch sử thu hồi
-//         if (tool.assignedTo) {
-//             const revokeHistory = new ToolHistory({
-//                 tool: toolId,
-//                 employee: tool.assignedTo._id,
-//                 action: 'Thu hồi',
-//                 condition: condition || tool.condition,
-//                 notes: notes || `Thu hồi để chuyển giao cho ${employee.name}`,
-//                 performedBy: req.user.id
-//             });
-//             await revokeHistory.save();
-//         }
+        let subToolsDeletedCount = 0;
+        let componentsDeletedCount = 0;
 
-//         // Tạo lịch sử giao mới
-//         const assignHistory = new ToolHistory({
-//             tool: toolId,
-//             employee: employeeId,
-//             action: 'Giao',
-//             condition: condition || tool.condition,
-//             notes: notes || (tool.assignedTo ? `Chuyển giao từ ${tool.assignedTo.name}` : ''),
-//             performedBy: req.user.id
-//         });
-//         await assignHistory.save();
+        const subTools = await SubTool.find({
+            parentTool: id,
+            isDelete: false
+        });
 
-//         // Cập nhật công cụ
-//         const updateData = {
-//             assignedTo: employeeId,
-//             assignedDate: new Date(),
-//             status: 'Đang sử dụng'
-//         };
+        const subToolIds = subTools.map(s => s._id);
 
-//         if (condition) {
-//             updateData.condition = condition;
-//         }
+        if (subTools && subTools.length > 0) {
+            const subToolUpdateResult = await SubTool.updateMany(
+                {
+                    parentTool: id,
+                    isDelete: false,
+                },
+                {
+                    $set: {
+                        isDelete: true,
+                        deletedAt: new Date(),
+                        deletedBy: req.user.id
+                    }
+                }
+            );
+            subToolsDeletedCount = subToolUpdateResult.modifiedCount;
 
-//         await Tool.findByIdAndUpdate(toolId, updateData, { new: true });
+            console.log(`✅ Đã xóa ${subToolsDeletedCount} SubTools của Tool ${tool.name}`);
+        }
 
-//         const updatedTool = await Tool.findById(toolId)
-//             .populate('branch', 'name code')
-//             .populate('category', 'name')
-//             .populate('assignedTo', 'name position email');
+        const components = await Component.find({
+            $or: [
+                { parentTool: id },
+                { subTool: { $in: subToolIds } },
+            ],
+            isDelete: false
+        });
 
-//         res.json({
-//             success: true,
-//             message: tool.assignedTo ? 'Chuyển giao công cụ thành công' : 'Giao công cụ thành công',
-//             data: updatedTool
-//         });
-//     } catch (error) {
-//         console.error('Assign tool error:', error);
-//         res.status(500).json({
-//             success: false,
-//             message: 'Lỗi server',
-//             error: error.message
-//         });
-//     }
-// };
+        if (components && components.length > 0) {
+            const componentUpdateResult = await Component.updateMany(
+                {
+                    $or: [
+                        { parentTool: id },
+                        { subTool: { $in: subToolIds } }
+                    ],
+                    isDelete: false
+                },
+                {
+                    $set: {
+                        isDelete: true,
+                        deletedAt: new Date(),
+                        deletedBy: req.user.id
+                    }
+                }
+            );
+            componentsDeletedCount = componentUpdateResult.modifiedCount;
+
+            console.log(`✅ Đã xóa ${componentsDeletedCount} Components của Tool ${tool.name}`);
+        }
+
+        res.json({
+            success: true,
+            message: 'Xoá công cụ thành công',
+            data: tool,
+            deletedInfo: {
+                subTools: subToolsDeletedCount,
+                components: componentsDeletedCount
+            }
+        })
+    } catch (error) {
+        console.error('Soft delete tool error:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Lỗi server',
+            error: error.message
+        });
+    }
+};
+
+exports.restoreTool = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const tool = await Tool.findById(id);
+
+        if (!tool) {
+            return res.status(404).json({
+                success: false,
+                message: 'Không tìm thấy công cụ'
+            });
+        }
+
+        tool.isDelete = false;
+        tool.deletedAt = null;
+        tool.deletedBy = null;
+        tool.restoredAt = new Date();
+        tool.restoredBy = req.user.id
+        await tool.save();
+
+        let subToolsRestoreCount = 0;
+        let componentsRestoreCount = 0;
+
+        const subTools = await SubTool.find({
+            parentTool: id,
+        });
+
+        const subToolIds = subTools.map(s => s._id);
+
+        if (subTools && subTools.length > 0) {
+            const subToolUpdateResult = await SubTool.updateMany(
+                {
+                    parentTool: id,
+                },
+                {
+                    $set: {
+                        isDelete: false,
+                        deletedAt: null,
+                        deletedBy: null,
+                        restoredAt : new Date(),
+                        restoredBy : req.user.id
+                    }
+                }
+            );
+            subToolsRestoreCount = subToolUpdateResult.modifiedCount;
+
+            console.log(`✅ Đã khôi phục ${subToolsRestoreCount} SubTool của Tool ${tool.name}`);
+        }
+
+        const components = await Component.find({
+            $or: [
+                { parentTool: id },
+                { subTool: { $in: subToolIds } },
+            ],
+        });
+
+        if (components && components.length > 0) {
+            const componentUpdateResult = await Component.updateMany(
+                {
+                    $or: [
+                        { parentTool: id },
+                        { subTool: { $in: subToolIds } }
+                    ],
+                },
+                {
+                    $set: {
+                        isDelete: false,
+                        deletedAt : null,
+                        deletedBy : null,
+                        restoredAt: new Date(),
+                        restoredBy: req.user.id
+                    }
+                }
+            );
+            componentsRestoreCount = componentUpdateResult.modifiedCount;
+
+            console.log(`✅ Đã khôi ${componentsRestoreCount} Components của Tool ${tool.name}`);
+        }
+
+        res.json({
+            success: true,
+            message: 'Khôi phục công cụ thành công',
+            data: tool
+        });
+    } catch (error) {
+        console.error('Restore tool error:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Lỗi server',
+            error: error.message
+        });
+    }
+};
+
+exports.getDeletedTools = async (req, res) => {
+    try {
+        const { page = 1, limit = 10, branchId } = req.query;
+
+        let query = { isDelete: true };
+
+        if (req.user.role === 'manager' && req.user.branchId) {
+            query.branch = req.user.branchId;
+        } else if (branchId) {
+            query.branch = branchId;
+        }
+
+        const tools = await Tool.find(query)
+            .populate('branch', 'name code')
+            .populate('assignedTo', 'name code')
+            .populate('deletedBy', 'name')
+            .sort({ deletedAt: -1 })
+            .limit(limit * 1)
+            .skip((page - 1) * limit);
+
+        const count = await Tool.countDocuments(query);
+
+        res.json({
+            success: true,
+            data: tools,
+            totalPages: Math.ceil(count / limit),
+            currentPage: page,
+            total: count
+        });
+    } catch (error) {
+        console.error('Get deleted tools error:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Lỗi server',
+            error: error.message
+        });
+    }
+};
 
 exports.assignTool = async (req, res) => {
     try {
@@ -434,10 +584,87 @@ exports.assignTool = async (req, res) => {
 
         await Tool.findByIdAndUpdate(toolId, updateData, { new: true });
 
+        const subTools = await SubTool.find({ parentTool: toolId });
+
+        let subToolsUpdatedCount = 0;
+        let componentsUpdatedCount = 0;
+
+        if (subTools && subTools.length > 0) {
+            const subToolHistories = subTools.map(subTool =>
+                new ToolHistory({
+                    tool: subTool._id,
+                    subTool: subTool._id,
+                    employee: employeeId,
+                    action: subTool.assignedTo ? 'Chuyển giao' : 'Giao',
+                    condition: condition || subTool.condition,
+                    conditionBefore: subTool.condition,
+                    conditionAfter: condition || subTool.condition,
+                    notes: notes || (subTool.assignedTo ? `Chuyển giao từ ${subTool.assignedTo?.name || 'N/A'} sang ${employee.name}` : `Giao công cụ phụ cho ${employee.name}`),
+                    performedBy: req.user.id
+                })
+            )
+            await ToolHistory.insertMany(subToolHistories);
+
+            const subToolUpdatedata = {
+                assignedTo: employeeId,
+                assignedDate: new Date(),
+                status: 'Đang sử dụng'
+            }
+
+            if (condition) {
+                subToolUpdatedata.condition = condition;
+            }
+
+            const updateResult = await SubTool.updateMany(
+                { parentTool: toolId },
+                subToolUpdatedata
+            );
+            subToolsUpdatedCount = updateResult.modifiedCount;
+        };
+
+        const components = await Component.find({
+            parentTool: toolId
+        });
+
+        if (components && components.length > 0) {
+            const componentHistories = components.map(component =>
+                new ToolHistory({
+                    tool: toolId,
+                    subTool: component.subTool,
+                    component: component._id,
+                    employee: employeeId,
+                    action: component.assignedTo ? 'Chuyển giao' : 'Giao',
+                    condition: condition || component.condition,
+                    conditionBefore: component.condition,
+                    conditionAfter: condition || component.condition,
+                    notes: `Linh kiện ${component.name} được chuyển theo CCDC ${tool.name}`,
+                    performedBy: req.user.id
+                })
+            );
+            await ToolHistory.insertMany(componentHistories);
+
+            const componentUpdatedData = {
+                assignedTo: employeeId,
+                assignedDate: new Date(),
+                status: 'Đang sử dụng'
+            };
+
+            if (condition) {
+                componentUpdatedData.condition = condition;
+            }
+
+            const componentUpdateResult = await Component.updateMany(
+                { parentTool: toolId },
+                componentUpdatedData
+            )
+
+            componentsUpdatedCount = componentUpdateResult.modifiedCount;
+            console.log(`✅ Đã cập nhật ${componentsUpdatedCount} components trong Tool ${tool.name}`);
+        }
+
         const updatedTool = await Tool.findById(toolId)
             .populate('branch', 'name code')
             .populate('category', 'name')
-            // .populate('assignedTo', 'name code position email')
             .populate({
                 path: 'assignedTo',
                 select: 'name code position email',
@@ -450,7 +677,14 @@ exports.assignTool = async (req, res) => {
         res.json({
             success: true,
             message: tool.assignedTo ? 'Chuyển giao công cụ thành công' : 'Giao công cụ thành công',
-            data: updatedTool
+            data: updatedTool,
+            subToolsInfo: {
+                total: subTools.length,
+                updated: subToolsUpdatedCount
+            },
+            componentsInfo: {
+                updated: componentsUpdatedCount
+            }
         });
     } catch (error) {
         console.error('Assign tool error:', error);

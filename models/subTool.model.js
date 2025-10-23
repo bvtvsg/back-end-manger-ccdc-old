@@ -6,6 +6,7 @@ const subToolSchema = new mongoose.Schema({
         unique: true,
         uppercase: true,
         trim: true,
+        sparse: true
     },
     name: {
         type: String,
@@ -52,11 +53,14 @@ const subToolSchema = new mongoose.Schema({
         type: String,
         trim: true
     },
+    quantity: {
+        type: Number,
+    },
     serialNumber: {
         type: String,
         trim: true,
         unique: true,
-        sparse: true
+        sparse: true,
     },
     specifications: {
         screenSize: String,
@@ -105,6 +109,28 @@ const subToolSchema = new mongoose.Schema({
     hasComponents: {
         type: Boolean,
         default: false
+    },
+    isDelete: {
+        type: Boolean,
+        default: false
+    },
+    deletedAt: {
+        type: Date,
+        default: null
+    },
+    deletedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null
+    },
+    restoredAt: {
+        type: Date,
+        default: null
+    },
+    restoredBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null
     }
 }, {
     timestamps: true
@@ -127,7 +153,7 @@ subToolSchema.virtual('componentsCount', {
     count: true
 });
 
-subToolSchema.virtual('isUnderWarranty').get(function() {
+subToolSchema.virtual('isUnderWarranty').get(function () {
     if (!this.warrantyUntil) return false;
     return new Date() < this.warrantyUntil;
 });
@@ -135,21 +161,21 @@ subToolSchema.virtual('isUnderWarranty').get(function() {
 subToolSchema.set('toJSON', { virtuals: true });
 subToolSchema.set('toObject', { virtuals: true });
 
-subToolSchema.pre('save', async function(next) {
+subToolSchema.pre('save', async function (next) {
     if (!this.code && this.parentTool) {
         try {
             const Tool = mongoose.model('Tool');
             const parentTool = await Tool.findById(this.parentTool);
-            
+
             if (parentTool) {
                 const SubTool = mongoose.model('SubTool');
-                const count = await SubTool.countDocuments({ 
+                const count = await SubTool.countDocuments({
                     parentTool: this.parentTool,
-                    subToolType: this.subToolType 
+                    subToolType: this.subToolType
                 });
-                
+
                 const typeCode = this.subToolType.replace(/\s+/g, '').substring(0, 3).toUpperCase();
-                this.code = `${parentTool.code}-${typeCode}${String(count + 1).padStart(3, '0')}`;
+                this.code = `${typeCode}${String(count + 1).padStart(3, '0')}`;
             }
         } catch (error) {
             return next(error);

@@ -3,7 +3,6 @@ const mongoose = require('mongoose');
 const componentSchema = new mongoose.Schema({
     code: {
         type: String,
-        required: [true, 'Mã linh kiện là bắt buộc'],
         unique: true,
         uppercase: true,
         trim: true,
@@ -23,23 +22,23 @@ const componentSchema = new mongoose.Schema({
         ref: 'Tool',
         required: [true, 'Tool cha là bắt buộc']
     },
-    // componentType: {
-    //     type: String,
-    //     enum: [
-    //         'CPU',
-    //         'Mainboard',
-    //         'RAM',
-    //         'VGA',
-    //         'HDD',
-    //         'SSD',
-    //         'PSU',
-    //         'Cooler',
-    //         'Fan',
-    //         'Case',
-    //         'NetworkCard',
-    //         'Khác'
-    //     ],
-    // },
+    componentType: {
+        type: String,
+        enum: [
+            'CPU',
+            'Mainboard',
+            'RAM',
+            'VGA',
+            'HDD',
+            'SSD',
+            'PSU',
+            'Cooler',
+            'Fan',
+            'Case',
+            'NetworkCard',
+            'Khác'
+        ],
+    },
     category: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Category',
@@ -49,6 +48,14 @@ const componentSchema = new mongoose.Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Branch',
         required: [true, 'Chi nhánh là bắt buộc']
+    },
+    assignedTo: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Employee',
+        required: [true, 'Nhân viên là bắt buộc']
+    },
+    quantity: {
+        type: Number,
     },
     brand: {
         type: String,
@@ -73,38 +80,38 @@ const componentSchema = new mongoose.Schema({
         cache: String,
         tdp: String,
         socket: String,
-        
+
         // RAM
         capacity: String,
         speed: String,
         generation: String,
         latency: String,
-        
+
         // Storage
         storageCapacity: String,
         interface: String,
         readSpeed: String,
         writeSpeed: String,
         formFactor: String,
-        
+
         // VGA
         vram: String,
         coreClock: String,
         memoryClock: String,
         powerConnector: String,
-        
+
         // Mainboard
         chipset: String,
         memorySlots: Number,
         m2Slots: Number,
         pciSlots: Number,
         sataports: Number,
-        
+
         // PSU
         wattage: String,
         efficiency: String,
         modular: String,
-        
+
         other: {
             type: Map,
             of: String
@@ -186,6 +193,28 @@ const componentSchema = new mongoose.Schema({
         type: String,
         enum: ['Thấp', 'Trung bình', 'Cao', 'Khẩn cấp'],
         default: 'Thấp'
+    },
+    isDelete: {
+        type: Boolean,
+        default: false
+    },
+    deletedAt: {
+        type: Date,
+        default: null
+    },
+    deletedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null
+    },
+    restoredAt: {
+        type: Date,
+        default: null
+    },
+    restoredBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null
     }
 }, {
     timestamps: true
@@ -196,12 +225,12 @@ componentSchema.index({ parentTool: 1 });
 componentSchema.index({ code: 1, serialNumber: 1 });
 componentSchema.index({ componentType: 1, status: 1 });
 
-componentSchema.virtual('isUnderWarranty').get(function() {
+componentSchema.virtual('isUnderWarranty').get(function () {
     if (!this.warrantyUntil) return false;
     return new Date() < this.warrantyUntil;
 });
 
-componentSchema.virtual('usageMonths').get(function() {
+componentSchema.virtual('usageMonths').get(function () {
     if (!this.purchaseDate) return 0;
     const now = new Date();
     const purchase = new Date(this.purchaseDate);
@@ -211,27 +240,26 @@ componentSchema.virtual('usageMonths').get(function() {
 componentSchema.set('toJSON', { virtuals: true });
 componentSchema.set('toObject', { virtuals: true });
 
-componentSchema.pre('save', async function(next) {
-    if (!this.code && this.subTool) {
-        try {
-            const SubTool = mongoose.model('SubTool');
-            const subTool = await SubTool.findById(this.subTool);
-            
-            if (subTool) {
-                const Component = mongoose.model('Component');
-                const count = await Component.countDocuments({ 
-                    subTool: this.subTool,
-                    componentType: this.componentType 
-                });
-                
-                const typeCode = this.componentType.replace(/\s+/g, '').substring(0, 3).toUpperCase();
-                this.code = `${subTool.code}-${typeCode}${String(count + 1).padStart(3, '0')}`;
-            }
-        } catch (error) {
-            return next(error);
-        }
+componentSchema.pre('save', async function (next) {
+    // Nếu đã có code rồi thì bỏ qua
+    if (this.code) return next();
+
+    try {
+        const Component = mongoose.model('Component');
+
+        // Đếm số lượng component có cùng loại
+        const count = await Component.countDocuments({
+            componentType: this.componentType
+        });
+
+        // Tạo code theo dạng: RAM01, CPU02,...
+        const typeCode = this.componentType.replace(/\s+/g, '').substring(0, 3).toUpperCase();
+        this.code = `${typeCode}${String(count + 1).padStart(2, '0')}`;
+
+        next();
+    } catch (error) {
+        next(error);
     }
-    next();
 });
 
 module.exports = mongoose.model('Component', componentSchema);

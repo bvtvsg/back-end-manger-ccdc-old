@@ -28,12 +28,18 @@ const toolHistorySchema = new mongoose.Schema({
             'Cập nhật',
             'Xóa',
             'Thêm SubTool',
+            'Chuyển SubTool',
             'Gỡ SubTool',
             'Thêm linh kiện',
             'Gỡ linh kiện',
             'Nâng cấp linh kiện',
             'Sửa chữa linh kiện',
-            'Bảo dưỡng'
+            'Bảo dưỡng',
+            'Chuyển SubTool vào',
+            'Chuyển linh kiện vào',
+            'Chuyển linh kiện',
+            'Giao linh kiện',
+            'Cập nhật theo SubTool'
         ],
         required: true
     },

@@ -17,6 +17,9 @@ const toolSchema = new mongoose.Schema({
         ref: 'Category',
         required: [true, 'Danh mục là bắt buộc']
     },
+    quantity: {
+        type: Number,
+    },
     brand: {
         type: String,
         trim: true
@@ -69,21 +72,43 @@ const toolSchema = new mongoose.Schema({
     specifications: {
         type: Map,
         of: String
+    },
+    isDelete: {
+        type: Boolean,
+        default: false
+    },
+    deletedAt: {
+        type: Date,
+        default: null
+    },
+    deletedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null
+    },
+    restoredAt: {
+        type: Date,
+        default: null
+    },
+    restoredBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null
     }
 }, {
-    timestamps : true
+    timestamps: true
 });
 
-toolSchema.index({code : 1, name : 'text', serialNumber : 1});
-toolSchema.index({branch : 1, status : 1});
-toolSchema.index({assignedTo : 1});
+toolSchema.index({ code: 1, name: 'text', serialNumber: 1 });
+toolSchema.index({ branch: 1, status: 1 });
+toolSchema.index({ assignedTo: 1 });
 
-toolSchema.virtual('isUnderWarranty').get(function() {
+toolSchema.virtual('isUnderWarranty').get(function () {
     if (!this.warrantyUntil) return false;
     return new Date() < this.warrantyUntil;
 });
 
-toolSchema.set('toJSON', {virtuals : true});
-toolSchema.set('toObject', {virtuals : true});
+toolSchema.set('toJSON', { virtuals: true });
+toolSchema.set('toObject', { virtuals: true });
 
 module.exports = mongoose.model('Tool', toolSchema);
