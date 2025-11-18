@@ -59,6 +59,11 @@ const toolSchema = new mongoose.Schema({
         ref: 'Branch',
         required: [true, 'Chi nhánh là bắt buộc']
     },
+    department: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Department',
+        required: [true, 'Chi nhánh là bắt buộc']
+    },
     assignedTo: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Employee'

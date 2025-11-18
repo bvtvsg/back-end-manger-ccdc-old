@@ -30,12 +30,16 @@ exports.addDepartment = async (req, res) => {
 
 exports.getAllDepartment = async (req, res) => {
     try {
-        const { branch } = req.query;
+        const { branch, branchId } = req.query;
         const query = {};
-        if (branch) query.branch = branch;
+
+        if (branchId || branch) {
+            query.branch = branchId || branch;
+        }
 
         const departments = await Department.find(query)
-            .populate('branch', 'name')
+            .populate('branch', 'name');
+
         res.json({ success: true, data: departments });
     } catch (error) {
         console.error('GetAllDepartments error:', error);

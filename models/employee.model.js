@@ -13,7 +13,7 @@ const employeeSchema = new mongoose.Schema({
     },
     position: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: 'Positon',
+        ref: 'Position',
         required: [true, 'Chức vụ là bắt buộc'],
     },
     department: {

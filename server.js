@@ -27,7 +27,7 @@ app.use('/api/auth', userRouter);
 app.use('/api/branches', branchRouter);
 app.use('/api/employees', employeeRouter);
 app.use('/api/departments', departmentRouter);
-app.use('/api/position', positionRouter);
+app.use('/api/positions', positionRouter);
 app.use('/api/tools', toolRouter);
 app.use('/api/category', categoryRouter);
 app.use('/api/tool-history', toolHistoryRouter);

@@ -48,7 +48,7 @@ async function generateToolCode(categoryName) {
 
 exports.getAllTools = async (req, res) => {
     try {
-        const { branchId, status, category, assignedTo } = req.query;
+        const { branchId, departmentId, status, category, assignedTo } = req.query;
 
         let query = { isDelete: false };
 
@@ -62,6 +62,10 @@ exports.getAllTools = async (req, res) => {
             query.status = status;
         }
 
+        if (departmentId) {
+            query.departmentId = departmentId;
+        }
+
         if (category) {
             query.category = category;
         }
@@ -72,14 +76,20 @@ exports.getAllTools = async (req, res) => {
 
         const tools = await Tool.find(query)
             .populate('branch', 'name code')
-            // .populate('assignedTo', 'name position department')
+            .populate('department', 'name')
             .populate({
                 path: 'assignedTo',
                 select: 'name department position',
-                populate: {
-                    path: 'position',
-                    select: 'name',
-                }
+                populate: [
+                    {
+                        path: 'position',
+                        select: 'name',
+                    },
+                    {
+                        path: 'department',
+                        select: 'name branch'
+                    }
+                ]
             })
             .populate('category', 'name')
             .sort({ createdAt: -1 })
@@ -103,7 +113,14 @@ exports.getToolById = async (req, res) => {
     try {
         const tool = await Tool.findById(req.params.id)
             .populate('branch', 'name code address')
-            .populate('assignedTo', 'name position department email phone')
+        populate({
+            path: 'assignedTo',
+            select: 'name position department email phone',
+            populate: {
+                path: 'department',
+                select: 'name branch'
+            }
+        })
             .populate('category', 'name')
 
         if (!tool) {
@@ -143,7 +160,7 @@ exports.getToolsByEmployee = async (req, res) => {
         const tools = await Tool.find({
             assignedTo: employeeId,
             status: 'Đang sử dụng',
-            isDelete : false
+            isDelete: false
         })
             .populate('branch', 'name code')
             .populate('category', 'name')
@@ -242,6 +259,10 @@ exports.updateTool = async (req, res) => {
                 populate: {
                     path: 'position',
                     select: 'name',
+                },
+                populate: {
+                    path: 'department',
+                    select: 'name',
                 }
             });
 
@@ -315,7 +336,7 @@ exports.softDelete = async (req, res) => {
             });
         }
         tool.isDelete = true,
-        tool.deletedAt = new Date();
+            tool.deletedAt = new Date();
         tool.deletedBy = req.user.id;
 
         await tool.save();
@@ -437,8 +458,8 @@ exports.restoreTool = async (req, res) => {
                         isDelete: false,
                         deletedAt: null,
                         deletedBy: null,
-                        restoredAt : new Date(),
-                        restoredBy : req.user.id
+                        restoredAt: new Date(),
+                        restoredBy: req.user.id
                     }
                 }
             );
@@ -465,8 +486,8 @@ exports.restoreTool = async (req, res) => {
                 {
                     $set: {
                         isDelete: false,
-                        deletedAt : null,
-                        deletedBy : null,
+                        deletedAt: null,
+                        deletedBy: null,
                         restoredAt: new Date(),
                         restoredBy: req.user.id
                     }
