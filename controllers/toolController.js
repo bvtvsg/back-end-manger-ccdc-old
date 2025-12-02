@@ -76,7 +76,6 @@ exports.getAllTools = async (req, res) => {
 
         const tools = await Tool.find(query)
             .populate('branch', 'name code')
-            .populate('department', 'name')
             .populate({
                 path: 'assignedTo',
                 select: 'name department position',
@@ -113,14 +112,14 @@ exports.getToolById = async (req, res) => {
     try {
         const tool = await Tool.findById(req.params.id)
             .populate('branch', 'name code address')
-        populate({
-            path: 'assignedTo',
-            select: 'name position department email phone',
-            populate: {
-                path: 'department',
-                select: 'name branch'
-            }
-        })
+            .populate({
+                path: 'assignedTo',
+                select: 'name position department email phone',
+                populate: {
+                    path: 'department',
+                    select: 'name branch'
+                }
+            })
             .populate('category', 'name')
 
         if (!tool) {
@@ -130,17 +129,10 @@ exports.getToolById = async (req, res) => {
             });
         }
 
-        // const history = await ToolHistory.find({ tool: tool._id })
-        //     .populate('employee', 'name position')
-        //     .populate('performedBy', 'name')
-        //     .sort({ actionDate: -1 })
-        //     .limit(20);
-
         res.json({
             success: true,
             data: {
                 tool,
-                // history,
             }
         });
     } catch (error) {
@@ -292,7 +284,6 @@ exports.deleteTool = async (req, res) => {
             });
         }
 
-        // Không cho xóa nếu đang được giao
         if (tool.status === 'Đang sử dụng' && tool.assignedTo) {
             return res.status(400).json({
                 success: false,

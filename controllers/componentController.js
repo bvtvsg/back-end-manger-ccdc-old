@@ -295,7 +295,6 @@ exports.upgradeComponent = async (req, res) => {
 
         const oldComponent = await Component.findById(oldComponentId)
             .populate('subTool', 'code name')
-            // .populate('parentTool', 'code name assignedTo')
             .populate({
                 path: 'parentTool',
                 select: 'name code assignedTo',

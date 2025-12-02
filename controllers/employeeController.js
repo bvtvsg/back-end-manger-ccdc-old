@@ -94,8 +94,6 @@ exports.getAllEmployees = async (req, res) => {
       query.position = position;
     }
 
-
-    // Pagination
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const total = await Employee.countDocuments(query);
 

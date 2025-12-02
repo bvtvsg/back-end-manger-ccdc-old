@@ -328,70 +328,6 @@ exports.create = async (req, res) => {
     }
 };
 
-
-// exports.create = async (req, res) => {
-//     try {
-//         const { parentTool, name, subToolType, ...otherData } = req.body;
-
-//         const parent = await Tool.findById(parentTool);
-//         if (!parent) {
-//             return res.status(404).json({
-//                 success: false,
-//                 message: 'Không tìm thấy Tool cha'
-//             });
-//         }
-
-//         const subTool = new SubTool({
-//             name,
-//             subToolType,
-//             parentTool,
-//             category: parent.category,
-//             branch: parent.branch,
-//             status: parent.status,
-//             assignedTo: parent.assignedTo,
-//             assignedDate: parent.assignedDate,
-//             ...otherData
-//         });
-
-//         await subTool.save();
-
-//         // Cập nhật Tool cha
-//         parent.hasSubTools = true;
-//         await parent.save();
-
-//         // Tạo lịch sử
-//         const history = new ToolHistory({
-//             tool: parentTool,
-//             subTool: subTool._id,
-//             employee: parent.assignedTo || req.body.employeeId || req.user.id,
-//             action: 'Thêm SubTool',
-//             condition: subTool.condition,
-//             notes: `Thêm ${subToolType}: ${name}`,
-//             performedBy: req.user.id
-//         });
-//         await history.save();
-
-//         const populatedSubTool = await SubTool.findById(subTool._id)
-//             .populate('parentTool', 'code name')
-//             .populate('category', 'name')
-//             .populate('branch', 'name code');
-
-//         res.status(201).json({
-//             success: true,
-//             message: 'Tạo SubTool thành công',
-//             data: populatedSubTool
-//         });
-//     } catch (error) {
-//         console.error('Create sub-tool error:', error);
-//         res.status(500).json({
-//             success: false,
-//             message: 'Lỗi server',
-//             error: error.message
-//         });
-//     }
-// };
-
-// Cập nhật SubTool
 exports.update = async (req, res) => {
     try {
         const { id } = req.params;
@@ -439,7 +375,7 @@ exports.update = async (req, res) => {
     }
 };
 
-// Xóa SubTool
+
 exports.delete = async (req, res) => {
     try {
         const { id } = req.params;
@@ -464,7 +400,6 @@ exports.delete = async (req, res) => {
         const parentId = subTool.parentTool;
         await SubTool.findByIdAndDelete(id);
 
-        // Kiểm tra còn SubTool nào khác không
         const remainingSubTools = await SubTool.countDocuments({ parentTool: parentId });
         if (remainingSubTools === 0) {
             await Tool.findByIdAndUpdate(parentId, { hasSubTools: false });
@@ -572,7 +507,6 @@ exports.assign = async (req, res) => {
 
 
         if (!targetToolId) {
-            const Tool = require('../models/tool.model');
             const currentTool = await Tool.findById(subTool.parentTool._id).populate('assignedTo', 'name');
 
             if (!currentTool.assignedTo || currentTool.assignedTo._id.toString() !== employeeId) {

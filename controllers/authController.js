@@ -270,7 +270,7 @@ exports.getMe = async (req, res) => {
 
 exports.changePassword = async (req, res) => {
     try {
-        const { currentPassword, newPassword, comfirmPassword } = req.body;
+        const { currentPassword, newPassword } = req.body;
 
         if (!currentPassword || !newPassword) {
             return res.status(401).json({
